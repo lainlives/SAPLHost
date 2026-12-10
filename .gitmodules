@@ -1,3 +1,18 @@
 [submodule "vst3sdk"]
-	path = vst3sdk
+	path = third-party/vst3sdk
 	url = https://github.com/steinbergmedia/vst3sdk
+[submodule "clap"]
+	path = third-party/clap
+	url = https://github.com/free-audio/clap
+[submodule "portaudio"]
+	path = third-party/portaudio
+	url = https://github.com/PortAudio/portaudio
+[submodule "portmidi"]
+	path = third-party/portmidi
+	url = https://github.com/portmidi/portmidi
+[submodule "third-party/clap-helpers"]
+	path = third-party/clap-helpers
+	url = https://github.com/free-audio/clap-helpers
+[submodule "third-party/lv2kit"]
+	path = third-party/lv2kit
+	url = https://github.com/lv2/lv2kit
