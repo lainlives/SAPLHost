@@ -1,0 +1,41 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "linux-clang",
+      "displayName": "Linux clang (static Qt)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux-clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_PREFIX_PATH": "${sourceDir}/qt/x86_64-linux-clang"
+      }
+    },
+    {
+      "name": "linux-clang-debug",
+      "displayName": "Linux clang debug (static Qt)",
+      "inherits": "linux-clang",
+      "binaryDir": "${sourceDir}/build/linux-clang-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "windows-mingw",
+      "displayName": "Windows MinGW (static Qt, cross)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/windows-mingw",
+      "toolchainFile": "${sourceDir}/qt/mingw.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_PREFIX_PATH": "${sourceDir}/qt/x86_64-w64-mingw32"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "linux-clang", "configurePreset": "linux-clang" },
+    { "name": "linux-clang-debug", "configurePreset": "linux-clang-debug" },
+    { "name": "windows-mingw", "configurePreset": "windows-mingw" }
+  ]
+}

@@ -32,13 +32,13 @@ SAPLHost is a GPLv3 desktop application that loads a single VST3, CLAP, or LV2 i
 
 | Item | Observed |
 |---|---|
-| VST3 SDK | `v3.8.1_build_84`, commit `3cdf9ca`, `LICENSE.txt` is MIT |
+| VST3 SDK | user fork at `v3.7.3_build_20-20-g3967f98`, MIT; cross-build notes in `reference/vst3sdk-notes.md` |
 | CLAP | `1.2.11`, commit `e065777`, MIT, header-only |
-| lilv | `0.28.1`, ISC (Meson-only upstream) |
+| lv2kit | commit `a99b4f4`; bundles lv2 1.18.10+, lilv 0.26.4+, serd 0.32.8+, sord 0.16.22+, sratom 0.6.22+, zix 0.8.0+, pugl, suil, lv2-examples |
 | PortAudio | commit `628552c` (2026-12-09), MIT |
 | PortMidi | commit `6b51c25`, MIT |
 | Qt | 6.12.1 static, `x86_64-linux-clang` and `x86_64-w64-mingw32` prefixes, static `libqxcb.a` present |
-| Missing | `clap-helpers`, `lv2` headers, `serd`, `sord`, `sratom`, `zix`; vst3sdk's nested submodules (`pluginterfaces`, `public.sdk`, ...) are not initialized |
+| Layout | `third-party/{clap,clap-helpers,lv2kit,portaudio,portmidi,vst3sdk}`; `qt/` is an untracked symlink |
 
 ---
 
@@ -55,7 +55,7 @@ SAPLHost is a GPLv3 desktop application that loads a single VST3, CLAP, or LV2 i
 | Format abstraction | One `IPluginInstance` interface, format backends in separate translation units/PIMPL |
 | VST3 | Official SDK hosting classes; implement host objects + Linux `IRunLoop` ourselves |
 | CLAP | Header-only CLAP + `clap-helpers`; load with `QLibrary` |
-| LV2 | `lilv` + `serd`/`sord`/`sratom`/`zix` + LV2 headers, all vendored and built with a thin CMake wrapper |
+| LV2 | `lv2kit` subprojects (lilv, lv2 headers, serd/sord/sratom/zix), built with a thin CMake wrapper for v1 |
 | Licensing | App `GPL-3.0-only`; deps are MIT/ISC/0BSD; Qt used under GPLv3; `LICENSES/` + `THIRD-PARTY-NOTICES.md` |
 
 ### Critical correction to the brief
@@ -98,16 +98,16 @@ SAPLHost/
 │   │   └── lv2/                 # world, instance, ports/atoms, worker
 │   ├── ui/                      # PluginContainer, ParameterPanel, MidiKeyboard, meters
 │   └── util/                    # logging, SPSC queue, json, scope guards
-├── third_party/                 # submodules (see §4)
+├── third-party/                 # submodules (see §4)
 │   ├── vst3sdk/  clap/  clap-helpers/
-│   ├── lv2/  lilv/  serd/  sord/  sratom/  zix/
-│   └── portaudio/  portmidi/  jackbridge/
+│   ├── lv2kit/                  # lv2, lilv, serd, sord, sratom, zix, pugl, suil, examples
+│   └── portaudio/  portmidi/
 ├── resources/                   # icons, desktop file, appdata
 ├── tests/
 └── reference/                   # local only, gitignored (Carla, clap-host, Lv2Host)
 ~~~
 
-Moving the existing root submodules into `third_party/` is a mechanical `git mv` and keeps the root clean. If that churn is unwanted, keep them at the root and only add the new ones; nothing else in this plan depends on the path.
+The submodules now live under `third-party/`; `qt/` remains an untracked symlink to the local Qt installation. The M0 skeleton already builds against both prefixes.
 
 ---
 
@@ -131,15 +131,10 @@ CLAP itself is **header-only**; there is no CLAP runtime library to ship.
 | Component | Version / commit | License | Purpose | Action |
 |---|---|---|---|---|
 | Qt 6.12.1 static | installed under `qt/` | LGPL-3.0 / GPL-3.0 / commercial | Widgets, settings, I/O | Use under **GPL-3.0**; static link |
-| VST3 SDK | 3.8.1 build 84 | MIT (verified) | VST3 hosting | Build `pluginterfaces`, `base`, `public.sdk`; `SMTG_ENABLE_VSTGUI_SUPPORT=OFF`; init nested submodules |
+| VST3 SDK | 3.7.3+ (user fork) | MIT (verified) | VST3 hosting | Build `pluginterfaces`, `base`, `public.sdk`; `SMTG_ENABLE_VSTGUI_SUPPORT=OFF`; see `reference/vst3sdk-notes.md` for cross-build flags |
 | CLAP | 1.2.11 | MIT | CLAP ABI | Header-only |
-| clap-helpers | pin a commit | MIT | Host helpers | New submodule |
-| LV2 headers (`lv2/lv2`) | v1.18.10 or newer | ISC | LV2 core + extension headers | New submodule |
-| lilv | 0.28.1 | ISC | LV2 discovery/instantiation | CMake wrapper |
-| serd | 0.32.x | ISC | RDF parsing (lilv) | New submodule + CMake wrapper |
-| sord | 0.16.x | ISC | RDF store (lilv) | New submodule + CMake wrapper |
-| sratom | 0.6.22 | ISC | Atom <-> RDF (lilv) | New submodule + CMake wrapper |
-| zix | 0.8.2 | 0BSD/ISC | Utilities (lilv) | New submodule + CMake wrapper |
+| clap-helpers | a380c97 | MIT | Host helpers | Submodule (present) |
+| lv2kit | a99b4f4 | ISC/0BSD | LV2 headers, lilv, serd, sord, sratom, zix, pugl, suil, examples | Submodule (present); use its `subprojects/` with a CMake wrapper |
 | PortAudio | 628552c | MIT | Audio devices | CMake `add_subdirectory`; static |
 | PortMidi | 6b51c25 | MIT | MIDI devices | CMake `add_subdirectory`; static |
 | JackBridge (Carla) or own loader | Carla copy | ISC | dlopen libjack 1/2/3 without a build dependency | Vendor `JackBridge.*` (ISC) or write a ~300-line equivalent |
@@ -147,24 +142,25 @@ CLAP itself is **header-only**; there is no CLAP runtime library to ship.
 
 Notes:
 
-- `vst3sdk` is a submodule of submodules. `git submodule update --init --recursive` is mandatory before the first configure. `vstgui4` is not needed for hosting and should stay uninitialized/off.
-- `lilv` and its four dependencies are Meson-only upstream. Plan for a small `third_party/CMakeLists.txt` that compiles their C sources into static libraries (see §11.3); do not try to drive Meson from CMake.
+- `vst3sdk` is a submodule of submodules; its nested submodules are initialized in this checkout. `git submodule update --init --recursive` remains the bootstrap step. `vstgui4` is not needed for hosting and stays off.
+- `lv2kit` is a Meson superproject. For v1, compile the C sources of `subprojects/{zix,serd,sord,sratom,lilv}` with a small CMake wrapper and include `subprojects/lv2/include` (see §11.3). `pugl`/`suil` are only needed when native LV2 UIs become a goal.
 - `JackBridge.hpp` declares its own JACK ABI when `JACKBRIDGE_DIRECT` is not defined — no JACK headers are needed at build time. That is why it is preferable to vendoring `jack/jack.h`.
 - Do **not** enable PortAudio ASIO on Windows (proprietary ASIO SDK, incompatible with GPL distribution). WASAPI/WDMKS/WMME are enough.
 
-### 4.3 Submodule actions
+### 4.3 Current submodule layout
+
+Already in place:
 
 ~~~
-git submodule add https://github.com/free-audio/clap-helpers third_party/clap-helpers
-git submodule add https://github.com/lv2/lv2            third_party/lv2
-git submodule add https://github.com/lv2/serd           third_party/serd
-git submodule add https://github.com/lv2/sord           third_party/sord
-git submodule add https://github.com/lv2/sratom         third_party/sratom
-git submodule add https://github.com/drobilla/zix       third_party/zix
-git submodule update --init --recursive
+third-party/vst3sdk         (user fork, v3.7.3+; nested submodules initialized)
+third-party/clap            (1.2.11)
+third-party/clap-helpers    (headers; host-side helpers)
+third-party/lv2kit          (Meson superproject: lv2, lilv, serd, sord, sratom, zix, pugl, suil, lv2-examples)
+third-party/portaudio       (static build planned)
+third-party/portmidi        (static build planned)
 ~~~
 
-Optionally add `suil` now for future LV2 UIs (ISC), but do not build it in v1.
+`git submodule update --init --recursive` remains the bootstrap step after a fresh clone. JackBridge is not a submodule yet; vendor it (or write an equivalent loader) when the JACK driver lands.
 
 ---
 
@@ -173,7 +169,7 @@ Optionally add `suil` now for future LV2 UIs (ISC), but do not build it in v1.
 ### 5.1 Shape
 
 - Single top-level `CMakeLists.txt`; `src/` is one executable plus an optional `saplhost-core` static library so tests can link the engine without `main()`.
-- `CMakePresets.json`: `linux-clang-debug`, `linux-clang-release`, `windows-mingw-release`.
+- `CMakePresets.json`: `linux-clang`, `linux-clang-debug`, `windows-mingw`.
 - `CMAKE_PREFIX_PATH` points at `qt/x86_64-linux-clang` or `qt/x86_64-w64-mingw32`; `qt/mingw.cmake` already describes the MinGW toolchain but must be combined with the Qt prefix.
 - Warnings-as-errors for first-party code only; third-party targets get their own flags.
 - `QT_NO_KEYWORDS` globally to avoid `signals`/`slots`/`emit` macro collisions with SDK headers, or at minimum in any TU that includes VST3 headers.
@@ -200,12 +196,12 @@ Important details the snippet in the brief misses:
 
 ### 5.3 Third-party integration
 
-- `add_subdirectory(third_party/vst3sdk EXCLUDE_FROM_ALL)` with `SMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF`, `SMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF`, `SMTG_ENABLE_VSTGUI_SUPPORT=OFF`. Link the SDK hosting target(s); compile `module_linux.cpp` / `module_win32.cpp` for the platform only.
-- `add_subdirectory(third_party/clap EXCLUDE_FROM_ALL)` gives the `clap` interface target.
-- `add_subdirectory(third_party/clap-helpers EXCLUDE_FROM_ALL)` gives the helper interface target.
+- VST3: `cmake/SAPLHostVst3.cmake` compiles just the SDK base/pluginterfaces/hosting subset plus `module_linux.cpp`/`module_win32.cpp`; this is what the app links. The SDK's own CMake also cross-configures with MinGW and builds its `sdk_hosting` target when the example/validator/moduleinfo options are disabled (see `README.md`).
+- `add_subdirectory(third-party/clap EXCLUDE_FROM_ALL)` gives the `clap` interface target.
+- `add_subdirectory(third-party/clap-helpers EXCLUDE_FROM_ALL)` gives the helper interface target.
 - PortAudio: `PA_BUILD_SHARED_LIBS=OFF`, `PA_BUILD_TESTS=OFF`, `PA_BUILD_EXAMPLES=OFF`, `PA_USE_JACK=ON` on Linux. Link the static target.
 - PortMidi: static, no Java bindings, no tests/docs.
-- lilv stack: custom static libraries, `C99`, include dirs from `third_party/lv2/include`; disable lilv tools, bindings, and tests.
+- lv2kit stack: custom static libraries from `third-party/lv2kit/subprojects/{zix,serd,sord,sratom,lilv}` (`C99`), include dirs from `third-party/lv2kit/subprojects/lv2/include`; disable tools, bindings, and tests.
 - JackBridge: two source files selected at build time or all three API versions compiled into one loader (Carla does the latter). Only Linux.
 
 ### 5.4 Install layout
@@ -585,7 +581,7 @@ gui->show(plugin);
 
 - Worker: fetch `LV2_Worker_Interface` from `lv2:extensionData`; `schedule()` from the audio thread enqueues into a ring buffer; a worker thread calls `work()`; collect `LV2_Worker_Respond_Handle` responses and call `end_run()` at the start of the next block. Many modern LV2 plug-ins (samplers, convolution) require this.
 - State: prefer the `LV2_State_Interface` / `lilv_state` path. `lilv_state_new_from_instance` + `lilv_state_save`/`lilv_state_restore` is the least code; keep the state directory under `QStandardPaths::AppDataLocation`.
-- Build: write `third_party/CMakeLists.txt` static targets for `zix`, `serd`, `sord`, `sratom`, `lilv` (sources are plain C99; `lilv_config.h` is committed). Include `third_party/lv2/include`. Disable tools, tests, and bindings. This is a one-time cost, roughly a day, and avoids a Meson dependency in the main build.
+- Build: write `cmake/Lv2Kit.cmake` (or a `third-party/CMakeLists.txt`) with static targets for `zix`, `serd`, `sord`, `sratom`, `lilv`, compiling from `third-party/lv2kit/subprojects/*` (plain C99; lilv's `lilv_config.h` is committed). Include `third-party/lv2kit/subprojects/lv2/include`. Disable tools, tests, and bindings. This avoids a Meson dependency in the main build and cross-compiles with the same toolchain as Qt.
 - On Windows, lilv's `dylib.c` uses `LoadLibrary`; make sure `LV2_PATH` uses `;` separators (lilv handles this) and bundle paths are UTF-8.
 
 ### 11.4 Native LV2 UIs
@@ -739,8 +735,7 @@ recentPlugins=...
 | VST3 SDK 3.8.1 | MIT | Yes |
 | CLAP, clap-helpers | MIT | Yes |
 | PortAudio, PortMidi | MIT | Yes |
-| lilv, serd, sord, sratom, LV2 headers | ISC | Yes |
-| zix | 0BSD/ISC | Yes |
+| lv2kit (lilv, serd, sord, sratom, zix, LV2 headers, pugl, suil) | ISC/0BSD | Yes |
 | JackBridge (if vendored) | ISC | Yes |
 | libjack (system, dynamic) | LGPL/GPL mix | Yes, when dynamically linked and not bundled |
 | ASIO SDK (if ever enabled) | Proprietary | **No** — keep `PA_USE_ASIO=OFF` |
@@ -750,7 +745,7 @@ recentPlugins=...
 Static linking Qt under **LGPLv3** would require giving recipients a way to relink the app against a modified Qt (object files or a shared Qt). That is avoidable here:
 
 - Select Qt's **GPLv3** option, which is compatible with a GPLv3 app and permits static linking.
-- Distribute the complete corresponding source for the combined work: SAPLHost source (including `third_party` submodule commits and build scripts) **and** the Qt source that was used. The checkout already has `qt/qt-src-6.12.1.tar.xz`; ship it, or provide a written offer valid for three years (GPLv3 §6).
+- Distribute the complete corresponding source for the combined work: SAPLHost source (including `third-party` submodule commits and build scripts) **and** the Qt source that was used. The checkout already has `qt/qt-src-6.12.1.tar.xz`; ship it, or provide a written offer valid for three years (GPLv3 §6).
 - Include Qt's `LICENSES/` directory (extract from the source tarball) and the per-module `sbom/*.spdx` from the Qt installation.
 - Keep Qt copyright notices and the GPLv3 text in the installed `licenses` directory and in the About dialog.
 
@@ -773,7 +768,7 @@ LICENSES/
     LGPL-3.0-only.txt
     ...
     qtbase-6.12.1.spdx
-third_party/<component>/LICENSE*   # upstream files, untouched
+third-party/<component>/LICENSE*   # upstream files, untouched
 THIRD-PARTY-NOTICES.md
 ~~~
 
@@ -781,14 +776,14 @@ THIRD-PARTY-NOTICES.md
 
 | Component | Version/commit | Copyright holder(s) | License | Upstream | Full text |
 |---|---|---|---|---|---|
-| VST3 SDK | 3.8.1 (3cdf9ca) | Steinberg Media Technologies GmbH | MIT | github.com/steinbergmedia/vst3sdk | `third_party/vst3sdk/LICENSE.txt` |
-| CLAP | 1.2.11 | Alexandre Bique | MIT | github.com/free-audio/clap | `third_party/clap/LICENSE` |
+| VST3 SDK | 3.7.3+ (user fork) | Steinberg Media Technologies GmbH | MIT | github.com/lainlives/vst3sdk | `third-party/vst3sdk/LICENSE.txt` |
+| CLAP | 1.2.11 | Alexandre Bique | MIT | github.com/free-audio/clap | `third-party/clap/LICENSE` |
 | ... | | | | | |
 
 Rules:
 
 - Never edit vendor license files. Copy or reference them; keep the upstream path in the index.
-- The index must be exhaustive. Add a CI check that every `third_party/*` directory appears in it.
+- The index must be exhaustive. Add a CI check that every `third-party/*` directory appears in it.
 - Install the assembled set (`share/saplhost/licenses/`), and add **Help -> Third-Party Licenses** that opens `THIRD-PARTY-NOTICES.md` in a `QTextBrowser` with a button to open the licenses folder. Also ship the plain text next to the Windows executable.
 - Add SPDX headers to first-party files (`// SPDX-License-Identifier: GPL-3.0-only`) and a `REUSE.toml`; run `reuse lint` in CI. This makes the boundary between first-party and vendored code obvious.
 - Keep `reference/` out of releases (it is already gitignored). Carla is GPLv3; if you copy code from it, keep the copyright header and note the origin in the file. `JackBridge` is ISC and can be vendored with its notice.
@@ -841,6 +836,7 @@ VST3 is COM-like: plug-ins and hosts exchange interface pointers with vtables. O
 - Test with both MinGW-built and MSVC-built plug-ins (Surge XT, Vital, TAL).
 - If a class of plug-ins fails, add a second Windows preset using MSVC + a static MSVC Qt build. The code itself is compiler-neutral; only the Qt prefix and toolchain change.
 - Do not enable `-fshort-wchar`.
+- Verified in this checkout: the host and SDK `sdk_hosting` target cross-build with MinGW-w64; the produced GUI-subsystem `SAPLHost.exe` has no MinGW runtime DLL imports. Runtime testing on real Windows is still pending.
 
 ### 15.4 Packaging
 
@@ -884,7 +880,7 @@ VST3 is COM-like: plug-ins and hosts exchange interface pointers with vtables. O
 | M2 VST3 | Module/factory/instance, host objects, `IRunLoop`, process/MIDI/params/state, editor embedding, generic UI | Instrument loads, plays from virtual keyboard, editor embedded, state reloads | 1.5-2.5 w |
 | M3 JACK | JackBridge, audio+MIDI ports, auto-connect, xrun/rate callbacks, fallback to PortAudio | JACK graph shows SAPLHost ports; MIDI notes sample-accurate | 3-5 d |
 | M4 CLAP | QLibrary loading, host extensions, process/params/state, GUI, clap-helpers | Surge XT CLAP loads and edits like VST3 | 1 w |
-| M5 LV2 | CMake wrapper for lilv stack, world/scan, ports/atoms, worker, state, generic params | LV2 instrument plays; controls editable; state reloads | 1.5-2 w |
+| M5 LV2 | CMake wrapper for lv2kit subprojects, world/scan, ports/atoms, worker, state, generic params | LV2 instrument plays; controls editable; state reloads | 1.5-2 w |
 | M6 UI/settings/scan | Menus, parameter panel polish, keyboard, projects, QSettings, scan helper + cache | Full session: scan, load, edit, save, reopen | 1 w |
 | M7 Windows | MinGW preset, static Qt plugin, paths, platform-type differences, packaging | Windows zip builds and hosts VST3/CLAP | 1 w |
 | M8 Hardening | Plug-in matrix, blocklist, crash UX, logging, docs, release packaging | Release candidate passes matrix; licenses verified | 1-2 w |

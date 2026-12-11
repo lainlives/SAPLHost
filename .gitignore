@@ -1,2 +1,9 @@
 reference/
 /qt
+
+# Build trees
+build/
+
+# Tooling
+compile_commands.json
+.cache/
