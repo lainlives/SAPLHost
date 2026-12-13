@@ -6,9 +6,17 @@
 
 #include <cstdint>
 
+struct HostMidiEvent {
+    uint32_t frameOffset = 0;
+    uint8_t status = 0;
+    uint8_t data1 = 0;
+    uint8_t data2 = 0;
+};
+
 enum class AudioDriverType {
     PortAudio = 0,
     Null = 1,
+    Jack = 2,
 };
 
 struct AudioConfig {
@@ -19,6 +27,7 @@ struct AudioConfig {
     int blockFrames = 512;
     int inputChannels = 0;
     int outputChannels = 2;
+    bool jackAutoConnect = true;
 };
 
 struct AudioDeviceInfo {
@@ -33,6 +42,12 @@ struct AudioDeviceInfo {
 
 inline AudioDriverType audioDriverFromInt(int value)
 {
-    return value == static_cast<int>(AudioDriverType::Null) ? AudioDriverType::Null
-                                                              : AudioDriverType::PortAudio;
+    switch (value) {
+    case static_cast<int>(AudioDriverType::Null):
+        return AudioDriverType::Null;
+    case static_cast<int>(AudioDriverType::Jack):
+        return AudioDriverType::Jack;
+    default:
+        return AudioDriverType::PortAudio;
+    }
 }

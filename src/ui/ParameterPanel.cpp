@@ -2,7 +2,7 @@
 
 #include "ParameterPanel.h"
 
-#include "host/vst3/Vst3Instance.h"
+#include "plugin/PluginInstance.h"
 
 #include <QGridLayout>
 #include <QLabel>
@@ -34,7 +34,7 @@ ParameterPanel::ParameterPanel(QWidget* parent)
     m_timer->start();
 }
 
-void ParameterPanel::setInstance(Vst3Instance* instance)
+void ParameterPanel::setInstance(IPluginInstance* instance)
 {
     m_instance = instance;
     if (instance != nullptr) {
@@ -67,7 +67,8 @@ void ParameterPanel::rebuild()
         for (std::size_t index = 0; index < count; ++index) {
             const int row = static_cast<int>(index);
 
-            auto* name = new QLabel(m_instance->parameterName(index), m_content);
+            const PluginParameterInfo info = m_instance->parameterInfo(index);
+            auto* name = new QLabel(info.name, m_content);
             name->setMinimumWidth(120);
             auto* slider = new QSlider(Qt::Horizontal, m_content);
             slider->setRange(0, 1000);

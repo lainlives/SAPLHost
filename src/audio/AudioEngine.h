@@ -30,6 +30,7 @@ public:
 
     double dspLoad() const;
     uint64_t xruns() const;
+    bool takeConfigChange(int* sampleRate, int* blockFrames);
     double latencyMs() const;
     double streamTimeSeconds() const;
     uint64_t framesProcessed() const;
@@ -44,7 +45,11 @@ public:
 
 private:
     static std::unique_ptr<IAudioDriver> createDriver(AudioDriverType type);
-    void processAudio(const float* const* input, float* const* output, uint32_t frames);
+    void processAudio(const float* const* input,
+                      float* const* output,
+                      uint32_t frames,
+                      const HostMidiEvent* driverEvents,
+                      uint32_t driverEventCount);
 
     std::unique_ptr<IAudioDriver> m_driver;
     AudioConfig m_config;

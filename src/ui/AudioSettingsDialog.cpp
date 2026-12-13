@@ -4,6 +4,7 @@
 
 #include "audio/NullDriver.h"
 #include "audio/PortAudioDriver.h"
+#include "audio/JackDriver.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -37,6 +38,7 @@ AudioSettingsDialog::AudioSettingsDialog(const AudioConfig& config, QWidget* par
     , m_deviceCombo(new QComboBox(this))
     , m_deviceInfoLabel(new QLabel(this))
     , m_inputCheck(new QCheckBox(tr("Use the device's audio input"), this))
+    , m_jackAutoConnectCheck(new QCheckBox(tr("Auto-connect JACK ports"), this))
     , m_rateCombo(new QComboBox(this))
     , m_blockCombo(new QComboBox(this))
     , m_config(config)
@@ -45,6 +47,9 @@ AudioSettingsDialog::AudioSettingsDialog(const AudioConfig& config, QWidget* par
     setModal(true);
 
     m_driverCombo->addItem(tr("PortAudio"), static_cast<int>(AudioDriverType::PortAudio));
+#if defined(SAPLHOST_HAVE_JACK)
+    m_driverCombo->addItem(tr("JACK (native)"), static_cast<int>(AudioDriverType::Jack));
+#endif
     m_driverCombo->addItem(tr("Null (silent test driver)"),
                            static_cast<int>(AudioDriverType::Null));
     m_driverCombo->setCurrentIndex(m_driverCombo->findData(static_cast<int>(m_config.driver)));
@@ -62,12 +67,14 @@ AudioSettingsDialog::AudioSettingsDialog(const AudioConfig& config, QWidget* par
     m_deviceInfoLabel->setWordWrap(true);
     m_deviceInfoLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_inputCheck->setChecked(m_config.enableInput);
+    m_jackAutoConnectCheck->setChecked(m_config.jackAutoConnect);
 
     auto* form = new QFormLayout;
     form->addRow(tr("Driver"), m_driverCombo);
     form->addRow(tr("Device"), m_deviceCombo);
     form->addRow(QString(), m_deviceInfoLabel);
     form->addRow(QString(), m_inputCheck);
+    form->addRow(QString(), m_jackAutoConnectCheck);
     form->addRow(tr("Sample rate"), m_rateCombo);
     form->addRow(tr("Buffer size"), m_blockCombo);
 
@@ -109,6 +116,9 @@ void AudioSettingsDialog::reloadDevices()
     if (driver == AudioDriverType::PortAudio) {
         PortAudioDriver portAudio;
         m_devices = portAudio.devices(&error);
+    } else if (driver == AudioDriverType::Jack) {
+        JackDriver jack;
+        m_devices = jack.devices(&error);
     } else {
         NullDriver null;
         m_devices = null.devices(&error);
@@ -139,6 +149,7 @@ void AudioSettingsDialog::reloadDevices()
 
     const bool hasDevice = index >= 0;
     m_deviceCombo->setEnabled(hasDevice);
+    m_jackAutoConnectCheck->setEnabled(driver == AudioDriverType::Jack);
     if (!hasDevice) {
         m_deviceInfoLabel->setText(error.isEmpty() ? tr("No audio devices found") : error);
         m_inputCheck->setEnabled(false);
@@ -165,6 +176,9 @@ void AudioSettingsDialog::updateDeviceDetails()
     if (device.isDefault) {
         details += tr("  \u00b7  system default");
     }
+    if (selectedDriver() == AudioDriverType::Jack) {
+        details += tr("  \u00b7  server-controlled rate and buffer size");
+    }
     m_deviceInfoLabel->setText(details);
 
     const bool hasInput = device.maxInputChannels > 0;
@@ -184,6 +198,7 @@ AudioConfig AudioSettingsDialog::config() const
     result.blockFrames = m_blockCombo->currentData().toInt();
     result.inputChannels = result.enableInput ? 2 : 0;
     result.outputChannels = 2;
+    result.jackAutoConnect = m_jackAutoConnectCheck->isChecked();
     return result;
 }
 

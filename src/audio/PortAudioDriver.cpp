@@ -306,7 +306,7 @@ int PortAudioDriver::streamCallback(const void* input,
     if (self->m_callback) {
         self->m_callback(static_cast<const float* const*>(input),
                          static_cast<float**>(output),
-                         static_cast<uint32_t>(frameCount));
+                         static_cast<uint32_t>(frameCount), nullptr, 0);
     }
     self->m_framesProcessed.fetch_add(frameCount, std::memory_order_relaxed);
     return paContinue;

@@ -31,6 +31,7 @@ private:
     QComboBox* m_deviceCombo = nullptr;
     QLabel* m_deviceInfoLabel = nullptr;
     QCheckBox* m_inputCheck = nullptr;
+    QCheckBox* m_jackAutoConnectCheck = nullptr;
     QComboBox* m_rateCombo = nullptr;
     QComboBox* m_blockCombo = nullptr;
     std::vector<AudioDeviceInfo> m_devices;

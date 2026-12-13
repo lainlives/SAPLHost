@@ -3,6 +3,7 @@
 #pragma once
 
 #include "audio/AudioTypes.h"
+#include "plugin/PluginInstance.h"
 
 #include <QMainWindow>
 
@@ -10,15 +11,19 @@
 
 class AudioEngine;
 class ParameterPanel;
+class MidiKeyboardWidget;
+class MidiInput;
+class IPluginInstance;
 class PluginContainer;
 class QAction;
+class QActionGroup;
 class QCloseEvent;
 class QDockWidget;
 class QLabel;
+class QMenu;
 class QProgressBar;
 class QStackedWidget;
 class QTimer;
-class Vst3Instance;
 
 class MainWindow final : public QMainWindow
 {
@@ -29,6 +34,10 @@ public:
     ~MainWindow() override;
 
     void loadVst3PluginFromPath(const QString& bundlePath, int classIndex = 0);
+    bool loadClapPlugin(const QString& binaryPath, const QString& pluginId);
+    bool loadLv2Plugin(const QString& uri);
+    bool saveProjectToFile(const QString& filePath, QString* error = nullptr);
+    bool openProjectFromFile(const QString& filePath, QString* error = nullptr);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -43,7 +52,15 @@ private:
 
     void loadVst3Plugin();
     void loadVst3Plugin(const QString& bundlePath, int classIndex);
+    void loadClapPlugin();
+    void loadLv2Plugin();
+    void adoptPlugin(std::unique_ptr<IPluginInstance> plugin,
+                     const PluginDescriptor& descriptor);
     void unloadPlugin();
+    void saveProject();
+    void openProject();
+    void refreshMidiInputMenu();
+    void selectMidiInput(int deviceId);
     void attachPluginEditor();
     void updatePluginUi();
 
@@ -60,9 +77,20 @@ private:
     QAction* m_testToneAction = nullptr;
     QAction* m_showEditorAction = nullptr;
     QAction* m_parametersAction = nullptr;
+    QAction* m_panicAction = nullptr;
     QAction* m_unloadAction = nullptr;
+    QAction* m_openProjectAction = nullptr;
+    QAction* m_saveProjectAction = nullptr;
+    MidiKeyboardWidget* m_midiKeyboard = nullptr;
+    QMenu* m_midiInputMenu = nullptr;
+    QActionGroup* m_midiInputGroup = nullptr;
+    MidiInput* m_midiInput = nullptr;
     AudioConfig m_audioConfig;
     QString m_audioError;
     QString m_pluginName;
-    std::unique_ptr<Vst3Instance> m_plugin;
+    QString m_pluginPath;
+    int m_pluginClassIndex = -1;
+    PluginFormat m_pluginFormat = PluginFormat::Vst3;
+    QString m_pluginUniqueId;
+    std::unique_ptr<IPluginInstance> m_plugin;
 };

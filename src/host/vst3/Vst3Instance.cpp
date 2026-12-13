@@ -24,7 +24,9 @@
 #include "pluginterfaces/vst/ivstprocesscontext.h"
 
 #include <QDebug>
+#include <QDataStream>
 #include <QHash>
+#include <QIODevice>
 #include <QSocketNotifier>
 #include <QTimer>
 #include <QGuiApplication>
@@ -32,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -77,11 +80,12 @@ void mapEmbeddedX11Children(std::uintptr_t parentWindow)
         embedEvent.window = children[i];
         embedEvent.message_type = xEmbedAtom;
         embedEvent.format = 32;
-        embedEvent.data.l[0] = 0; // XEMBED_EMBEDDED_NOTIFY
-        embedEvent.data.l[1] = 0; // XEMBED_VERSION
-        embedEvent.data.l[2] = static_cast<long>(parentWindow);
-        embedEvent.data.l[3] = 0;
-        embedEvent.data.l[4] = 0;
+        // JUCE's XEmbed handler puts the opcode in l[1] and the parent in l[3].
+        embedEvent.data.l[0] = CurrentTime;
+        embedEvent.data.l[1] = 0; // XEMBED_EMBEDDED_NOTIFY
+        embedEvent.data.l[2] = 0;
+        embedEvent.data.l[3] = static_cast<long>(parentWindow);
+        embedEvent.data.l[4] = 0; // XEMBED_VERSION
         XSendEvent(display, children[i], False, NoEventMask,
                    reinterpret_cast<XEvent*>(&embedEvent));
         XMapRaised(display, children[i]);
@@ -659,6 +663,20 @@ std::size_t Vst3Instance::parameterCount() const
     return d->parameters.size();
 }
 
+PluginParameterInfo Vst3Instance::parameterInfo(std::size_t index) const
+{
+    PluginParameterInfo info;
+    if (index >= d->parameters.size()) {
+        return info;
+    }
+    const ParamInfo& source = d->parameters[index];
+    info.name = source.name;
+    info.unit = source.unit;
+    info.defaultValue = source.defaultValue;
+    info.isStepped = source.stepCount > 0;
+    return info;
+}
+
 QString Vst3Instance::parameterName(std::size_t index) const
 {
     return index < d->parameters.size() ? d->parameters[index].name : QString();
@@ -719,6 +737,98 @@ void Vst3Instance::onPluginParameterEdit(unsigned int id, double normalizedValue
     const double value = std::clamp(normalizedValue, 0.0, 1.0);
     d->controller->setParamNormalized(static_cast<ParamID>(id), value);
     d->parameterTransfer.addChange(static_cast<ParamID>(id), value, 0);
+}
+
+QByteArray Vst3Instance::saveState() const
+{
+    if (!d->component || !d->controller) {
+        return {};
+    }
+
+    MemoryStream componentState;
+    const tresult componentResult = d->component->getState(&componentState);
+    if (componentResult != kResultOk) {
+        qWarning() << "VST3: component getState failed" << componentResult;
+    }
+    MemoryStream controllerState;
+    const tresult controllerResult = d->controller->getState(&controllerState);
+    (void)controllerResult; // controller state is optional for many plug-ins
+
+    QByteArray result;
+    QDataStream stream(&result, QIODevice::WriteOnly);
+    stream.setByteOrder(QDataStream::LittleEndian);
+    stream.writeRawData("SAPLVST3", 8);
+    stream << quint32(1);
+    stream << quint32(componentState.getSize());
+    stream << quint32(controllerState.getSize());
+    if (componentState.getSize() > 0) {
+        stream.writeRawData(componentState.getData(),
+                            static_cast<int>(componentState.getSize()));
+    }
+    if (controllerState.getSize() > 0) {
+        stream.writeRawData(controllerState.getData(),
+                            static_cast<int>(controllerState.getSize()));
+    }
+    return result;
+}
+
+bool Vst3Instance::loadState(const QByteArray& state, QString* error)
+{
+    if (error) {
+        error->clear();
+    }
+    if (!d->component || !d->controller) {
+        if (error) { *error = QStringLiteral("Plug-in is not initialized"); }
+        return false;
+    }
+
+    QDataStream stream(state);
+    stream.setByteOrder(QDataStream::LittleEndian);
+    char magic[8] = {};
+    if (stream.readRawData(magic, 8) != 8 || std::memcmp(magic, "SAPLVST3", 8) != 0) {
+        if (error) { *error = QStringLiteral("Not a SAPLHost VST3 state blob"); }
+        return false;
+    }
+
+    quint32 version = 0;
+    quint32 componentSize = 0;
+    quint32 controllerSize = 0;
+    stream >> version >> componentSize >> controllerSize;
+    if (version != 1 || stream.status() != QDataStream::Ok
+        || componentSize > 64u * 1024u * 1024u
+        || controllerSize > 64u * 1024u * 1024u
+        || state.size() < 20 + static_cast<int>(componentSize + controllerSize)) {
+        if (error) { *error = QStringLiteral("Invalid VST3 state blob"); }
+        return false;
+    }
+
+    QByteArray componentData(static_cast<int>(componentSize), Qt::Uninitialized);
+    if (componentSize > 0) {
+        stream.readRawData(componentData.data(), static_cast<int>(componentSize));
+    }
+    QByteArray controllerData(static_cast<int>(controllerSize), Qt::Uninitialized);
+    if (controllerSize > 0) {
+        stream.readRawData(controllerData.data(), static_cast<int>(controllerSize));
+    }
+
+    MemoryStream componentStream(componentData.data(), componentSize);
+    if (d->component->setState(&componentStream) != kResultOk) {
+        if (error) { *error = QStringLiteral("Component rejected its state"); }
+        return false;
+    }
+
+    if (!componentData.isEmpty()) {
+        MemoryStream controllerComponentStream(componentData.data(), componentSize);
+        d->controller->setComponentState(&controllerComponentStream);
+    }
+    if (!controllerData.isEmpty()) {
+        MemoryStream controllerStream(controllerData.data(), controllerSize);
+        if (d->controller->setState(&controllerStream) != kResultOk) {
+            if (error) { *error = QStringLiteral("Controller rejected its state"); }
+            return false;
+        }
+    }
+    return true;
 }
 
 std::vector<Vst3PluginInfo> Vst3Host::scan(const QString& bundlePath, QString* error)

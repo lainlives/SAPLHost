@@ -12,7 +12,9 @@
 
 using AudioProcessCallback = std::function<void(const float* const* input,
                                                 float* const* output,
-                                                uint32_t frames)>;
+                                                uint32_t frames,
+                                                const HostMidiEvent* midiEvents,
+                                                uint32_t midiEventCount)>;
 
 class IAudioDriver {
 public:
@@ -30,6 +32,9 @@ public:
 
     virtual bool isOpen() const = 0;
     virtual bool isRunning() const = 0;
+    virtual int actualSampleRate() const { return 0; }
+    virtual int actualBlockFrames() const { return 0; }
+    virtual bool takeConfigChange(int*, int*) { return false; }
     virtual double streamTimeSeconds() const = 0;
     virtual double inputLatencyMs() const = 0;
     virtual double outputLatencyMs() const = 0;

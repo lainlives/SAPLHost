@@ -11,7 +11,7 @@ class QScrollArea;
 class QSlider;
 class QTimer;
 class QVBoxLayout;
-class Vst3Instance;
+class IPluginInstance;
 
 class ParameterPanel final : public QWidget {
     Q_OBJECT
@@ -19,7 +19,7 @@ class ParameterPanel final : public QWidget {
 public:
     explicit ParameterPanel(QWidget* parent = nullptr);
 
-    void setInstance(Vst3Instance* instance);
+    void setInstance(IPluginInstance* instance);
 
 private:
     void rebuild();
@@ -31,7 +31,7 @@ private:
         QSlider* slider = nullptr;
     };
 
-    Vst3Instance* m_instance = nullptr;
+    IPluginInstance* m_instance = nullptr;
     QScrollArea* m_scroll = nullptr;
     QWidget* m_content = nullptr;
     QVBoxLayout* m_contentLayout = nullptr;

@@ -141,6 +141,7 @@ void NullDriver::tick()
         return;
     }
 
-    m_callback(nullptr, m_outputPointers.data(), static_cast<uint32_t>(m_config.blockFrames));
+    m_callback(nullptr, m_outputPointers.data(),
+               static_cast<uint32_t>(m_config.blockFrames), nullptr, 0);
     m_streamTime += static_cast<double>(m_config.blockFrames) / static_cast<double>(m_config.sampleRate);
 }

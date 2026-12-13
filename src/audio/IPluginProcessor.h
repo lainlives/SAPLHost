@@ -2,14 +2,8 @@
 
 #pragma once
 
-#include <cstdint>
 
-struct HostMidiEvent {
-    uint32_t frameOffset = 0;
-    uint8_t status = 0;
-    uint8_t data1 = 0;
-    uint8_t data2 = 0;
-};
+#include "AudioTypes.h"
 
 class IPluginProcessor {
 public:

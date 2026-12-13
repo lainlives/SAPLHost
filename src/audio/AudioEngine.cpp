@@ -2,6 +2,7 @@
 
 #include "AudioEngine.h"
 
+#include "JackDriver.h"
 #include "NullDriver.h"
 #include "PortAudioDriver.h"
 
@@ -29,6 +30,8 @@ std::unique_ptr<IAudioDriver> AudioEngine::createDriver(AudioDriverType type)
     switch (type) {
     case AudioDriverType::Null:
         return std::make_unique<NullDriver>();
+    case AudioDriverType::Jack:
+        return std::make_unique<JackDriver>();
     case AudioDriverType::PortAudio:
     default:
         return std::make_unique<PortAudioDriver>();
@@ -53,8 +56,10 @@ bool AudioEngine::start(const AudioConfig& config, QString* error)
     QString driverError;
     const AudioProcessCallback callback = [this](const float* const* input,
                                                  float* const* output,
-                                                 uint32_t frames) {
-        processAudio(input, output, frames);
+                                                 uint32_t frames,
+                                                 const HostMidiEvent* midiEvents,
+                                                 uint32_t midiEventCount) {
+        processAudio(input, output, frames, midiEvents, midiEventCount);
     };
 
     if (!driver->open(config, callback, &driverError)) {
@@ -65,7 +70,13 @@ bool AudioEngine::start(const AudioConfig& config, QString* error)
     }
     m_config = config;
     m_config.inputChannels = config.enableInput ? config.inputChannels : 0;
-    m_sampleRate = static_cast<double>(config.sampleRate);
+    if (const int actualRate = driver->actualSampleRate(); actualRate > 0) {
+        m_config.sampleRate = actualRate;
+    }
+    if (const int actualBlock = driver->actualBlockFrames(); actualBlock > 0) {
+        m_config.blockFrames = actualBlock;
+    }
+    m_sampleRate = static_cast<double>(m_config.sampleRate);
     m_tonePhase = 0.0;
     m_toneGain = 0.0;
     m_dspLoad.store(0.0, std::memory_order_relaxed);
@@ -121,6 +132,11 @@ double AudioEngine::dspLoad() const
 uint64_t AudioEngine::xruns() const
 {
     return m_driver ? m_driver->xruns() : 0;
+}
+
+bool AudioEngine::takeConfigChange(int* sampleRate, int* blockFrames)
+{
+    return m_driver != nullptr && m_driver->takeConfigChange(sampleRate, blockFrames);
 }
 
 double AudioEngine::latencyMs() const
@@ -180,7 +196,11 @@ void AudioEngine::enqueueMidi(const HostMidiEvent& event)
     m_midiWrite.store(next, std::memory_order_release);
 }
 
-void AudioEngine::processAudio(const float* const* input, float* const* output, uint32_t frames)
+void AudioEngine::processAudio(const float* const* input,
+                               float* const* output,
+                               uint32_t frames,
+                               const HostMidiEvent* driverEvents,
+                               uint32_t driverEventCount)
 {
     const auto begin = std::chrono::steady_clock::now();
 
@@ -196,6 +216,12 @@ void AudioEngine::processAudio(const float* const* input, float* const* output, 
     if (IPluginProcessor* plugin = m_processor.load(std::memory_order_relaxed)) {
         std::array<HostMidiEvent, 256> events{};
         uint32_t eventCount = 0;
+        if (driverEvents != nullptr) {
+            while (eventCount < driverEventCount && eventCount < events.size()) {
+                events[eventCount] = driverEvents[eventCount];
+                ++eventCount;
+            }
+        }
         uint32_t read = m_midiRead.load(std::memory_order_acquire);
         const uint32_t write = m_midiWrite.load(std::memory_order_acquire);
         while (read != write && eventCount < events.size()) {
@@ -203,6 +229,10 @@ void AudioEngine::processAudio(const float* const* input, float* const* output, 
             read = (read + 1) % kMidiQueueCapacity;
         }
         m_midiRead.store(read, std::memory_order_release);
+        std::stable_sort(events.begin(), events.begin() + eventCount,
+                         [](const HostMidiEvent& a, const HostMidiEvent& b) {
+                             return a.frameOffset < b.frameOffset;
+                         });
 
         plugin->process(input, m_config.inputChannels, output, channels, frames,
                         events.data(), eventCount);

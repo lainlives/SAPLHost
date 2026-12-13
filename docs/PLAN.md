@@ -197,12 +197,13 @@ Important details the snippet in the brief misses:
 ### 5.3 Third-party integration
 
 - VST3: `cmake/SAPLHostVst3.cmake` compiles just the SDK base/pluginterfaces/hosting subset plus `module_linux.cpp`/`module_win32.cpp`; this is what the app links. The SDK's own CMake also cross-configures with MinGW and builds its `sdk_hosting` target when the example/validator/moduleinfo options are disabled (see `README.md`).
+- LV2: `cmake/Lv2Kit.cmake` compiles static `zix`, `serd`, `sord`, `sratom`, and `lilv` targets from `third-party/lv2kit` with the LV2 headers, avoiding a Meson dependency. CLAP uses the vendored `third-party/clap` headers and Qt `QLibrary`.
 - `add_subdirectory(third-party/clap EXCLUDE_FROM_ALL)` gives the `clap` interface target.
 - `add_subdirectory(third-party/clap-helpers EXCLUDE_FROM_ALL)` gives the helper interface target.
 - PortAudio: `PA_BUILD_SHARED_LIBS=OFF`, `PA_BUILD_TESTS=OFF`, `PA_BUILD_EXAMPLES=OFF`, `PA_USE_JACK=ON` on Linux. Link the static target.
 - PortMidi: static, no Java bindings, no tests/docs.
 - lv2kit stack: custom static libraries from `third-party/lv2kit/subprojects/{zix,serd,sord,sratom,lilv}` (`C99`), include dirs from `third-party/lv2kit/subprojects/lv2/include`; disable tools, bindings, and tests.
-- JackBridge: two source files selected at build time or all three API versions compiled into one loader (Carla does the latter). Only Linux.
+- JACK (M3): link the system `libjack` through `pkg-config` on Linux. Vendoring JackBridge (two source files, or all three API versions in one loader) remains the path to removing the build-time dependency and to packaging without JACK headers.
 
 ### 5.4 Install layout
 
@@ -321,7 +322,7 @@ The engine owns one duplex stream. Separate input and output devices are out of 
 
 Why: one client owning both audio and MIDI ports gives sample-accurate MIDI, correct xrun reporting, and no cross-client sync problem.
 
-- Load `libjack` dynamically. Reuse Carla's `JackBridge` (ISC) or write an equivalent: it declares the JACK ABI itself and supports JACK 1/2/3 without build-time headers.
+- M3 links `libjack` through `pkg-config`. JackBridge (ISC) can replace this with a dynamic loader that supports JACK 1/2/3 without build-time headers; that is deferred until packaging.
 - Open a client (`jack_client_open`), register `input_L/R` and `output_L/R` (`JACK_DEFAULT_AUDIO_TYPE`) plus `midi_in`/`midi_out` (`JACK_DEFAULT_MIDI_TYPE`) as needed.
 - Process callback: read audio port buffers, read MIDI events with `jack_midi_event_get` (frame offset), run the engine, write output MIDI with `jack_midi_event_write`.
 - Auto-connect to `system:capture_*` / `system:playback_*` by default; expose connections in settings. Names: `SAPLHost:out_L`, `SAPLHost:out_R`, `SAPLHost:midi_in`.
@@ -478,6 +479,8 @@ view->attached(reinterpret_cast<void*>(static_cast<quintptr>(container->winId())
 
 ## 10. CLAP backend
 
+Implemented in `src/host/clap/ClapInstance.cpp` with direct CLAP C API calls (no helper dependency). GUI, params, state, and audio ports are wired through `IPluginInstance`.
+
 ### 10.1 Discovery and loading
 
 - Search `CLAP_PATH` plus the platform defaults from `clap/entry.h`: Linux `~/.clap`, `/usr/lib/clap`; Windows `%COMMONPROGRAMFILES%\CLAP`, `%LOCALAPPDATA%\Programs\Common\CLAP`.
@@ -556,6 +559,8 @@ gui->show(plugin);
 ---
 
 ## 11. LV2 backend
+
+Implemented in `src/host/lv2/Lv2Instance.cpp` with the static lilv stack from `cmake/Lv2Kit.cmake`. Control/audio/atom ports, MIDI, worker scheduling, and lilv state save/restore are wired; native LV2 UIs remain deferred.
 
 ### 11.1 World and discovery
 
